@@ -212,7 +212,7 @@ class LLMService:
             return ConfigurationError()
         if "ratelimit" in name or "rate limit" in text or "429" in text:
             return RateLimitError()
-        if "contextlength" in name or "context length" in text or "maximum context" in text or "context_length" in text:
+        if "contextlength" in name or "context length" in text or "maximum context" in text or "context_length" in text or "context_window" in text:
             return ContextLengthError()
         if "badrequest" in name or "invalidrequest" in name:
             return InvalidRequestError()

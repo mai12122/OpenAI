@@ -133,15 +133,39 @@ learned from it.
 ## Reflection questions
 
 _Answer these here as part of your submission._
-
 1. **What happens when temperature is changed from 0.2 to 1.0?**
+   - **Deterministic vs. Creative Output:** The temperature parameter scales the logits before the softmax function is applied during token generation.
+   - **At 0.2:** The model's behavior is highly deterministic and predictable. It almost always chooses the highest-probability tokens, making it ideal for factual queries, explanations, and code generation where correctness and structure are crucial.
+   - **At 1.0:** The model's behavior is much more creative and diverse. It samples from a broader distribution of tokens, which increases the likelihood of varied, unexpected, or creative phrasing. However, it also increases the chance of hallucinations, rambling, or logical contradictions.
 
 2. **Why should an application not retry every API error?**
+   - **Transient vs. Terminal Errors:** Retrying is only useful for *transient* errors (which may resolve on their own after a brief period). Retrying *terminal* errors is wasteful and can cause performance issues.
+   - **Terminal Errors (Do NOT retry):**
+     - **Authentication & Configuration Errors:** Invalid API keys or lack of quota (`credit_balance_exhausted` / `insufficient_quota`). No amount of retrying will fix this until billing is updated or the key is corrected.
+     - **Client/Validation Errors:** Invalid request parameters, unsupported model names (such as the default `YOUR_MODEL` placeholder), or exceeding the model's context window. Retrying the exact same request will result in the exact same failure.
+   - **Transient Errors (Do retry with backoff):**
+     - **Network Timeouts:** Temporary connectivity issues.
+     - **Server Errors (5xx):** Temporary server crashes or overloads.
+     - **Rate Limits (429):** If we hit the rate limits, retrying using exponential backoff + jitter allows requests to succeed once the rate window resets.
+   - **Consequences of retrying everything:** It increases user latency, consumes unnecessary computing resources, wastes network bandwidth, and can exacerbate server-side congestion, potentially leading to the client being throttled or blocked.
 
 3. **Why should the API key not be stored directly in the source code?**
+   - **Security Risk & Leakage:** Hardcoded API keys are easily exposed if the source code is pushed to a shared or public repository (like GitHub). Automated bots constantly scan repositories for keys to hijack credits.
+   - **Access Control & Key Rotation:** When keys are hardcoded, changing or rotating them requires modifying the source code and redeploying the application. Externalizing keys to environment variables (e.g. `.env`) allows for zero-downtime updates.
+   - **Environment Separation:** A production environment should use different keys and permissions than a development or staging environment. Using environment variables allows the exact same code to run across environments with different configurations.
 
 4. **Why does conversation history increase token usage?**
+   - **Stateless API Design:** LLM APIs (like OpenAI's Chat Completions) are completely stateless; they do not remember any prior requests or turns in a conversation.
+   - **Accumulating Context:** To maintain the illusion of memory, the application must bundle and re-send the entire conversation history (all previous user messages and assistant responses) as context with every single new prompt.
+   - **Linear/Quadratic Token Growth:** As the chat session grows longer, the payload size increases with every turn. Because billing is determined by the total tokens processed (input + output), longer conversations consume exponentially more tokens and increase costs.
 
 5. **What is the main advantage of streaming?**
+   - **Reduced Time to First Token (TTFT):** Streaming allows the user to see the response chunks as they are generated in real-time, rather than waiting for the entire block of text to be generated (which can take several seconds).
+   - **Improved User Experience (UX):** It makes the application feel fast, highly responsive, and interactive, keeping the user engaged instead of staring at a loading spinner.
 
 6. **If 10,000 users use your application, what engineering problems might appear?**
+   - **API Rate Limits (TPM/RPM):** Exceeding the API provider's limits on Requests Per Minute (RPM) and Tokens Per Minute (TPM). This would require load balancing across multiple API keys/endpoints or moving to provisioned throughput.
+   - **State Management & Memory Exhaustion:** Storing the chat history of 10,000 concurrent sessions in-memory on a single server would crash the application. A centralized, fast storage layer (like Redis or a database) is required.
+   - **Cost Management:** API usage costs would scale rapidly. Mitigations like response caching (caching common queries), token quotas/throttling per user, and aggressive history-truncation strategies would be necessary.
+   - **Concurrency & Stream Management:** Streaming via Server-Sent Events (SSE) to thousands of concurrent users requires highly efficient, asynchronous backend servers (e.g., using ASGI servers and frameworks like FastAPI or Node.js) to manage long-lived connections without exhausting thread pools.
+
