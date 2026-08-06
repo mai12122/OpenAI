@@ -62,6 +62,8 @@ Commands:
   /tokens <n>           change the maximum output tokens
   /usage                show total tokens used this session
   /clear                clear the conversation history
+  /save <file>          save the conversation to a JSON file
+  /load <file>          load the conversation from a JSON file
   /quit                 exit
 """
 
@@ -85,6 +87,42 @@ class Session:
         system_prompt = config.get_persona(self.persona_name)
         # The conversation is just data — a list of role/content messages.
         self.messages = [{"role": "system", "content": system_prompt}]
+
+    def save_conversation(self, filename: str) -> None:
+        import json
+        try:
+            with open(filename, "w", encoding="utf-8") as f:
+                json.dump(self.messages, f, indent=2)
+            print(f"Conversation saved to '{filename}'.")
+        except Exception as e:
+            print(f"Error saving conversation: {e}")
+
+    def load_conversation(self, filename: str) -> None:
+        import json
+        import os
+        if not os.path.exists(filename):
+            print(f"Error: File '{filename}' not found.")
+            return
+
+        try:
+            with open(filename, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            print(f"Error reading JSON: {e}")
+            return
+
+        # Validation (R11 / S2 step 3)
+        if not isinstance(data, list):
+            print("Error: Invalid file format (must be a JSON list). Conversation not loaded.")
+            return
+        
+        for idx, item in enumerate(data):
+            if not isinstance(item, dict) or "role" not in item or "content" not in item:
+                print(f"Error: Invalid message format at index {idx} (must contain 'role' and 'content' keys). Conversation not loaded.")
+                return
+
+        self.messages = data
+        print(f"Conversation loaded from '{filename}' ({len(self.messages)} messages).")
 
     # ---- command handling -----------------------------------------------
     def handle_command(self, line: str) -> bool:
@@ -114,6 +152,16 @@ class Session:
         elif cmd == "/clear":
             self.reset_conversation()
             print("Conversation cleared.")
+        elif cmd == "/save":
+            if arg:
+                self.save_conversation(arg)
+            else:
+                print("Usage: /save <filename>")
+        elif cmd == "/load":
+            if arg:
+                self.load_conversation(arg)
+            else:
+                print("Usage: /load <filename>")
         else:
             print(f"Unknown command: {cmd}. Type /help.")
         return True

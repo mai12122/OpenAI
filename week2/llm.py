@@ -46,6 +46,15 @@ class InvalidRequestError(LLMError):
     user_message = "The request could not be processed. Please adjust your input."
 
 
+class ContextLengthError(LLMError):
+    """Terminal — the request exceeds the model's maximum context length."""
+
+    user_message = (
+        "Error: The request exceeds the model's maximum context length.\n"
+        "Please clear the conversation history with /clear or reduce your --max-tokens."
+    )
+
+
 class RateLimitError(LLMError):
     """Transient — the service is busy. Safe to retry with backoff."""
 
@@ -169,14 +178,14 @@ class LLMService:
                     kwargs["stream_options"] = {"include_usage": True}
                 return client.chat.completions.create(**kwargs)
             except LLMError as err:
-                # Configuration/request errors are terminal — do NOT retry.
-                if isinstance(err, (ConfigurationError, InvalidRequestError)):
+                # Configuration/request/context errors are terminal — do NOT retry.
+                if isinstance(err, (ConfigurationError, InvalidRequestError, ContextLengthError)):
                     raise
                 self._sleep_or_raise(err, attempt)
                 attempt += 1
             except Exception as raw:  # noqa: BLE001 — classify SDK/network errors
                 err = self._classify_error(raw)
-                if isinstance(err, (ConfigurationError, InvalidRequestError)):
+                if isinstance(err, (ConfigurationError, InvalidRequestError, ContextLengthError)):
                     raise err
                 self._sleep_or_raise(err, attempt)
                 attempt += 1
@@ -203,7 +212,9 @@ class LLMService:
             return ConfigurationError()
         if "ratelimit" in name or "rate limit" in text or "429" in text:
             return RateLimitError()
-        if "badrequest" in name or "invalidrequest" in name or "context length" in text:
+        if "contextlength" in name or "context length" in text or "maximum context" in text or "context_length" in text:
+            return ContextLengthError()
+        if "badrequest" in name or "invalidrequest" in name:
             return InvalidRequestError()
         if any(k in name for k in ("timeout", "connection", "apierror", "internalserver")):
             return ServiceUnavailableError()
